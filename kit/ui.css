@@ -374,3 +374,22 @@
 .hero .kpi{animation:page-in var(--dur-3) var(--ease) both}
 .hero .kpi:nth-child(2){animation-delay:60ms} .hero .kpi:nth-child(3){animation-delay:120ms} .hero .kpi:nth-child(4){animation-delay:180ms} .hero .kpi:nth-child(5){animation-delay:240ms} .hero .kpi:nth-child(6){animation-delay:300ms} .hero .kpi:nth-child(n+7){animation-delay:360ms}
 @media (prefers-reduced-motion:reduce){ .hero .kpi{animation:none} }
+
+/* Deal calculator page: assumptions on the left (sticky), results on the right; stacks on narrow screens */
+.dl-layout{display:grid;grid-template-columns:minmax(var(--s-0),1fr) minmax(var(--s-0),2fr);gap:var(--s-4);align-items:start}
+.dl-in{position:sticky;top:var(--s-4)}
+.dl-in .calc .sl{grid-template-columns:minmax(var(--s-0),1fr);gap:var(--s-4)}
+.dl-in .rlab em{font-size:var(--fs-small);color:var(--text);font-weight:var(--fw-medium)}
+.dl-in .calc .caption{color:var(--text-subtle)}
+.dl-out{display:grid;gap:var(--s-4);min-width:var(--s-0)}
+.dl-co{width:auto;max-width:calc(var(--s-16) * 5)}
+table.sens{border-collapse:separate;border-spacing:var(--s-half);width:100%;font-size:var(--fs-small)}
+table.sens th{font-weight:var(--fw-medium);color:var(--text-muted);padding:var(--s-1) var(--s-2);text-align:center;white-space:nowrap}
+table.sens th.rh{text-align:right}
+table.sens td{text-align:center;padding:var(--s-2);border-radius:var(--r-1);cursor:pointer;font-family:var(--font-num);font-variant-numeric:tabular-nums;color:var(--text)}
+table.sens td.dk{color:var(--on-dark)}
+table.sens td.cur{outline:var(--bw-3) solid var(--brand-primary);outline-offset:calc(var(--bw-3) * -1);font-weight:var(--fw-semibold)}
+table.sens td:hover{box-shadow:inset 0 0 0 var(--bw-2) var(--border-strong)}
+table.sens td.na-c{cursor:default;color:var(--text-muted)}
+.sens-leg{margin-top:var(--s-3);font-size:var(--fs-caption);color:var(--text-muted)}
+@media (max-width:900px){ .dl-layout{grid-template-columns:minmax(var(--s-0),1fr)} .dl-in{position:static} }

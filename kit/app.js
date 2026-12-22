@@ -71,7 +71,8 @@ const ICON = {
   bolt:'<path d="M13 2L4 14h7l-1 8 9-12h-7z"/>', table:'<path d="M3 5h18v14H3zM3 10h18M9 10v9"/>',
   more:'<circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/>', cloud:'<path d="M7 18h10a4 4 0 00.6-7.95A6 6 0 006.2 9.1 4.5 4.5 0 007 18z"/>',
   lock:'<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 018 0v3"/>', cog:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/>',
-  pipeline:'<path d="M3 6h5l3 6-3 6H3M11 12h4M15 6h6M15 18h6M15 6l3 6-3 6"/>'
+  pipeline:'<path d="M3 6h5l3 6-3 6H3M11 12h4M15 6h6M15 18h6M15 6l3 6-3 6"/>',
+  deal:'<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 7h8M8 11.5h.01M12 11.5h.01M16 11.5h.01M8 15.5h.01M12 15.5h.01M16 15.5h.01M8 19h8"/>'
 };
 const icon = (k,extra="")=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ${extra}>${ICON[k]||""}</svg>`;
 
@@ -157,7 +158,7 @@ function shortlistFileText(){
 function addCompare(id){ const st=route().st; const c=[...new Set([...(st.c||[]),id])].slice(-5); history.replaceState(null,"",href(route().page,route().arg,withState(st,{c}))); syncNav(); toast(`Added to compare (${c.length}/5). Open Compare to see them side by side.`); }
 
 // ---------- shell ----------
-const NAV = [["overview","Overview"],["pipeline","Pipeline"],["screener","Screener"],...(M.industryFit?[["fit","Industry fit"]]:[]),["shortlist","Shortlist"],["compare","Compare"]];
+const NAV = [["overview","Overview"],["pipeline","Pipeline"],["screener","Screener"],...(M.industryFit?[["fit","Industry fit"]]:[]),["shortlist","Shortlist"],["compare","Compare"],...(M.company&&M.company.deal?[["deal","Deal calculator"]]:[])];
 const NAV2 = [["dq","Data quality"],["method","Methodology"]];
 function freshness(){
   if(!M.asofDate) return {tone:"neu",label:"No as-of date"};
@@ -294,7 +295,7 @@ function bindChips(root, st, page, arg){ const items=chipItems(st);
 const PAGES = {};
 let lastKey="";
 function syncNav(){ const {page,arg,st}=route(), cur=page==="company"?"screener":page==="dev"&&arg==="pipeline-sample"?"pipeline":page;
-  document.querySelectorAll("[data-nav]").forEach(a=>{ const k=a.dataset.nav; a.href = k==="dev"?"#/dev/gallery":href(k,"",withState(filterOnly(st),{c:st.c,w:st.w})); if(k===cur) a.setAttribute("aria-current","page"); else a.removeAttribute("aria-current"); });
+  document.querySelectorAll("[data-nav]").forEach(a=>{ const k=a.dataset.nav; a.href = k==="dev"?"#/dev/gallery":k==="deal"&&(page==="company"||page==="deal")&&arg?href("deal",arg,{}):href(k,"",withState(filterOnly(st),{c:st.c,w:st.w})); if(k===cur) a.setAttribute("aria-current","page"); else a.removeAttribute("aria-current"); });
   const sl=document.getElementById("slCount"); if(sl) sl.textContent=M.companies.filter(c=>c.shortlisted).length||"";
   const cc=document.getElementById("cmpCount"); if(cc) cc.textContent=(st.c&&st.c.length)||""; }
 function render(){
@@ -310,7 +311,7 @@ function render(){
   fn(main, st, arg, same);
   if(!same){ if(lastKey) { main.focus({preventScroll:true}); if(scrollY) scrollTo({top:0}); } }
   lastKey=key;
-  document.title = `${({overview:"Overview",pipeline:"Pipeline",screener:"Screener",company:(byId.get(arg)||{}).name||"Company",shortlist:"Shortlist",compare:"Compare",fit:"Industry fit",dq:"Data quality",method:"Methodology",dev:"Chart gallery"})[page]||"Overview"} · ${M.product}`;
+  document.title = `${({overview:"Overview",pipeline:"Pipeline",screener:"Screener",company:(byId.get(arg)||{}).name||"Company",shortlist:"Shortlist",compare:"Compare",deal:"Deal calculator",fit:"Industry fit",dq:"Data quality",method:"Methodology",dev:"Chart gallery"})[page]||"Overview"} · ${M.product}`;
 }
 
 // ======================================================================================
@@ -663,6 +664,117 @@ function radarSeries(c, extra){ const s=[{key:c.id,label:shortName(c.name),color
     s.push({key:"uni",label:"Universe median",color:"var(--viz-7)",values:M.scoreMed.universe,dash:true,shape:"circle"}); } return s; }
 const radarAxes = ()=>CRIT.map(k=>({key:k.key,label:k.label,explain:k.explain}));
 function legendIsolate(host, svgs, items){ let iso=null; C.legend(host, items, k=>{ iso=iso===k?null:k; svgs().forEach(s=>C.isolate(s,iso)); host.querySelectorAll("button").forEach(b=>b.setAttribute("aria-pressed",!iso||b.dataset.k===iso)); }, null); }
+// ======================================================================================
+// Deal calculator: what a stake costs at a chosen entry price and what it returns on a simple exit.
+// Its own page (#/deal/<id>) plus a summary card on the company page. Every input lives in the URL (dl=);
+// the maths is Kit.deal in kit/model.js; defaults come from the adapter's company.deal settings.
+// ======================================================================================
+const DEAL = (M.company && M.company.deal) || null;
+const lcl=s=>/^[A-Z]{2,}/.test(s)?s:s.toLowerCase(); // keep acronyms such as EBITDA
+const dlim=(v,a,b)=>Math.max(a,Math.min(b,v)), dsgn=v=>(v<0?MINUS:"")+nf(v,1);
+const dealOk = c=>!!DEAL && (DEAL.kind!=="listed" || c.m[DEAL.eq]>0);
+function dealSetup(c, dl){
+  const D=DEAL, listed=D.kind==="listed", bases=listed?[{k:D.earn,label:D.earnLabel,mult:D.mult}]:D.bases;
+  const bi=dl.b!=null?dlim(dl.b|0,0,bases.length-1):Math.max(0,bases.findIndex(b=>c.m[b.k]>0));
+  const b=bases[bi], v=c.m[b.k], cur=listed?(v>0?c.m[D.eq]/v:null):b.def;
+  const ctrlPct=listed&&c.m.pr!=null?Math.min(100,c.m.pr+D.openOffer):null;
+  const g0=listed?(c.m[D.growthKey]!=null?dlim(Math.round(c.m[D.growthKey]),-10,40):D.growth):D.growth;
+  const mLo=listed?1:b.min, mHi=listed?Math.max(30,Math.ceil((cur||10)*2)):b.max, mStep=listed?0.1:b.step;
+  const def={p:0, s:listed&&ctrlPct!=null?Math.round(ctrlPct):D.stake, y:5, g:g0, m:cur||mLo, x:cur||mLo, t:D.target||20};
+  // an untouched multiple keeps its exact default (today's multiple); sliders would snap it to their step
+  const val={p:dlim(dl.p??def.p,0,50), s:dlim(dl.s??def.s,1,100), y:dlim(dl.y??def.y,1,10), g:dlim(dl.g??def.g,-20,50),
+    m:dl.m!=null?dlim(dl.m,mLo,mHi):def.m, x:dl.x!=null?dlim(dl.x,mLo,mHi):def.x, t:dlim(dl.t??def.t,5,40)};
+  return {D, listed, bases, bi, b, v, cur, ctrlPct, def, val, mLo, mHi, mStep};
+}
+function dealCalc(c, S, val, over){ const o={...val,...(over||{})};
+  const equity=S.listed?c.m[S.D.eq]*(1+o.p/100):(S.v>0?S.v*o.m:0);
+  return {equity, ...K.deal({equity, stake:o.s, earn:S.v, growth:o.g, years:o.y, exitMult:o.x})}; }
+const dealTitle=(S,val,r)=>r.moic!=null?`${nf(val.s,0)}% for ₹${nf(r.cheque,1)} cr returns ${nf(r.moic,1)}x (${r.irr!=null?dsgn(r.irr)+"% IRR":"IRR n.m."}) over ${val.y} year${val.y===1?"":"s"}`
+  :`${S.b.label} is ${S.v==null?"not reported":"not positive"}, so a ${S.b.mult}-based return is not meaningful`;
+const dealNote=S=>S.listed
+  ?`Entry value = market cap × (1 + premium); the entry ${S.D.mult} is on ${S.D.earnLabel}, not LTM earnings. The exit multiple starts at today's ${S.D.mult}, so any premium must be earned back through growth. Growth starts at the FY24–FY26 PAT CAGR where it is meaningful; the stake starts at promoter stake + ${S.D.openOffer}% open offer. No leverage, dividends, dilution or open-offer pricing rules: an illustration, not a valuation.`
+  :`The sheet has no market price, net debt or cash, so equity value = entry multiple × ${S.D.year} ${lcl(S.b.label)}, ignoring debt and cash. Default multiples, stake and growth are assumptions, not data: set them to your own view. No leverage, dividends or dilution: an illustration, not a valuation.`;
+PAGES.deal = (main, st, id)=>{
+  if(!DEAL){ main.innerHTML=`<div class="empty">This dashboard has no deal calculator.</div>`; return; }
+  const ok=M.companies.filter(dealOk);
+  let c=byId.get(id); if(!c||!dealOk(c)) c=ok.map(x=>({x,t:totalScore(x,{})})).sort((a,b)=>(b.x.shortlisted-a.x.shortlisted)||(b.t-a.t)).map(o=>o.x)[0];
+  if(!c){ main.innerHTML=`<div class="empty">No company has the figures the calculator needs.</div>`; return; }
+  let dl={...(st.dl||{})}, S=dealSetup(c,dl);
+  const save=()=>history.replaceState(null,"",href("deal",c.id,{dl:{...dl}}));
+  const opts=ok.slice().sort((a,b)=>(b.shortlisted-a.shortlisted)||a.name.localeCompare(b.name));
+  main.innerHTML=`
+  <section class="hero" aria-label="Deal summary">
+    <div class="hero-top"><div><span class="eyebrow">Deal calculator · ${S.listed?"entry at market price plus a premium":"entry at your multiple"} · illustrative, on your assumptions</span>
+      <h1 class="hero-h" id="dlH"></h1><p class="hero-sub" id="dlSub"></p></div>
+      <div class="hero-acts"><label class="sr" for="dlCo">Company</label><select id="dlCo" class="inp dl-co">${opts.map(x=>`<option value="${esc(x.id)}" ${x.id===c.id?"selected":""}>${x.shortlisted?"★ ":""}${esc(x.name)}</option>`).join("")}</select>
+        <a class="btn" href="${href("company",c.id,{})}">${icon("company")}Company page</a></div></div>
+    <section class="kpis" id="dlK" aria-label="Deal results"></section>
+  </section>
+  <div class="dl-layout">
+    <section class="card dl-in" aria-label="Assumptions"><div class="card-h"><div><h2>Assumptions</h2><div class="sub" id="dlFacts"></div></div><button class="linkbtn" id="dlReset" type="button">Reset to defaults</button></div><div class="calc" id="dlIn"></div></section>
+    <div class="dl-out">
+      <section class="card"><div class="card-h"><div><h2 id="dlBh"></h2><div class="sub">₹ cr · the cheque, the gain from growth valued at the entry multiple, then the gain or loss from the exit multiple</div></div></div><div id="dlWf"></div></section>
+      <section class="card"><div class="card-h"><div><h2 id="dlSh"></h2><div class="sub" id="dlSs"></div></div></div><div class="tscroll" style="max-height:none"><table class="sens" id="dlSens"></table></div><div class="sens-leg" id="dlSL"></div></section>
+      <p class="caption" id="dlNote"></p>
+    </div>
+  </div>`;
+  const $=s=>main.querySelector(s), inp=$("#dlIn");
+  const facts=()=>S.listed
+    ?`Market cap ₹${nf(c.m[S.D.eq],1)} cr · ${S.D.earnLabel} ₹${nf(S.v,1)} cr · today's ${S.D.mult} ${S.cur!=null?nf(S.cur,1)+"x":"n/a"} · promoter ${c.m.pr!=null?nf(c.m.pr,1)+"%":"n/a"}`
+    :S.bases.map(x=>`${S.D.year} ${lcl(x.label)} ${c.m[x.k]==null?"n/a":(c.m[x.k]<0?MINUS:"")+"₹"+nf(c.m[x.k],1)+" cr"}`).join(" · ");
+  const buildIn=()=>{
+    const {b,val}=S, sl=(k,label,min,max,step,hint)=>`<div><label for="dl-${k}" class="rlab"><span>${esc(label)}</span><em id="dl-${k}v"></em></label><input id="dl-${k}" data-k="${k}" type="range" min="${min}" max="${max}" step="${step}" value="${val[k]}">${hint?`<span class="caption">${esc(hint)}</span>`:""}</div>`;
+    inp.innerHTML=`${S.bases.length>1?`<div><span class="rlab"><span>Value the company on</span></span><div class="seg" role="group" aria-label="Valuation basis">${S.bases.map((x,j)=>`<button type="button" data-b="${j}" aria-pressed="${j===S.bi}">${esc(x.mult)}</button>`).join("")}</div></div>`:""}
+      <div class="sl">${S.listed?sl("p","Premium over the current price",0,50,1,"Open-offer price can sit above today's price"):sl("m",`Entry ${b.mult}`,S.mLo,S.mHi,S.mStep,`Starting point ${nf(S.def.m,1)}x is an assumption`)}
+        ${sl("s","Stake bought",1,100,1,S.listed&&S.ctrlPct!=null?`Promoter ${nf(c.m.pr,1)}% + ${S.D.openOffer}% open offer = ${nf(S.ctrlPct,1)}%`:"")}
+        ${sl("g",`${b.label} growth a year`,-20,50,1,S.listed&&c.m[S.D.growthKey]!=null?`FY24–FY26 PAT CAGR ${dsgn(c.m[S.D.growthKey])}%`:"")}
+        ${sl("y","Years held",1,10,1,"")}${sl("x",`Exit ${b.mult}`,S.mLo,S.mHi,S.mStep,S.listed?`Today's ${b.mult} ${S.cur!=null?nf(S.cur,1)+"x":"n/a"}`:"")}
+        ${sl("t","Target IRR",5,40,1,"Colours the sensitivity grid")}</div>`;
+    $("#dlFacts").textContent=facts();
+    inp.querySelectorAll("input[data-k]").forEach(i=>{ i.oninput=()=>{ S.val[i.dataset.k]=+i.value; upd(); }; i.onchange=()=>{ dl[i.dataset.k]=+i.value; save(); }; });
+    inp.querySelectorAll("[data-b]").forEach(btn=>btn.onclick=()=>{ dl={...dl,b:+btn.dataset.b}; delete dl.m; delete dl.x; S=dealSetup(c,dl); save(); buildIn(); upd(); });
+  };
+  const upd=()=>{
+    const {b,val}=S, r=dealCalc(c,S,val), sp=k=>`${val[k]>0&&k==="g"?"+":""}${val[k]<0?MINUS:""}${Math.abs(val[k])}%`;
+    [["p",sp("p")],["s",nf(val.s,0)+"%"],["g",sp("g")],["y",val.y+(val.y===1?" year":" years")],["m",nf(val.m,1)+"x"],["x",nf(val.x,1)+"x"],["t",val.t+"%"]].forEach(([k,t])=>{ const n=inp.querySelector(`#dl-${k}v`); if(n) n.textContent=t; });
+    $("#dlH").textContent=dealTitle(S,val,r);
+    $("#dlSub").textContent=S.listed?`${c.name}: 100% valued at ₹${nf(r.equity,1)} cr (market cap${val.p?` + ${val.p}% premium`:" at today's price"}), ${nf(r.entryMult||0,1)}x ${S.D.earnLabel}`
+      :`${c.name}: 100% valued at ₹${nf(r.equity,1)} cr (${nf(val.m,1)}x ${S.D.year} ${lcl(b.label)} of ₹${S.v==null?"n/a":nf(S.v,1)+" cr"})`;
+    const clears=r.irr!=null&&r.irr>=val.t, kp=(l,v,ctx)=>`<div class="kpi"><span class="eyebrow">${esc(l)}</span><span class="kpi-v">${v}</span><span class="ctx">${esc(ctx)}</span></div>`;
+    $("#dlK").innerHTML=[
+      kp("Money multiple",r.moic!=null?num(r.moic,2)+"<small>x</small>":NA,"stake value at exit ÷ cheque"),
+      kp("IRR",r.irr!=null?num(r.irr,1)+"<small>%</small>":NA,r.irr==null?"not meaningful":clears?`clears the ${val.t}% target`:`below the ${val.t}% target`),
+      kp(`Cheque for ${nf(val.s,0)}%`,r.cheque>0?"₹"+num(r.cheque,1)+"<small> cr</small>":NA,S.listed?`at ${val.p?`a ${val.p}% premium`:"today's price"}`:`at ${nf(val.m,1)}x ${b.mult}`),
+      kp("Stake value at exit",r.exitValue!=null?"₹"+num(r.exitValue,1)+"<small> cr</small>":NA,`after ${val.y} year${val.y===1?"":"s"} at ${nf(val.x,1)}x`),
+      kp(`Entry ${b.mult}`,r.entryMult!=null?num(r.entryMult,1)+"<small>x</small>":NA,S.listed&&c.m[S.D.book]!=null?`P/B ${nf(c.m[S.D.book]*(1+val.p/100),2)}x`:S.listed?"":"your assumption"),
+      kp(`Exit-year ${lcl(b.label)}`,r.exitEarn!=null?"₹"+num(r.exitEarn,1)+"<small> cr</small>":NA,`from ₹${S.v==null?"n/a":nf(S.v,1)} cr at ${sp("g")} a year`)].join("");
+    const wf=$("#dlWf");
+    if(r.moic==null){ $("#dlBh").textContent="No return to break down"; wf.innerHTML=`<p class="caption">${esc(S.D.year)} ${esc(lcl(b.label))} is ${S.v==null?"not reported":"zero or negative"}${S.bases.length>1?"; try another basis":""}.</p>`; delete wf.__wf; }
+    else { const a=r.cheque, g1=a+r.growthPart, x1=g1+r.multPart, big=Math.abs(r.growthPart)>=Math.abs(r.multPart);
+      $("#dlBh").textContent=`${big?`${b.label} growth`:"The exit multiple"} ${(big?r.growthPart:r.multPart)>=0?"adds":"takes away"} the most: ${dsgn(big?r.growthPart:r.multPart)} cr`;
+      C.waterfall(wf,{max:Math.max(a,g1,x1,r.exitValue)*1.1,fmt:dsgn,steps:[
+        {label:"Cheque at entry",start:0,end:a,kind:"add",tip:`₹${nf(a,1)} cr for ${nf(val.s,0)}%`},
+        {label:`${b.label} growth`,start:a,end:g1,kind:r.growthPart>=0?"offer":"neg",tip:`${b.label} ${val.g>=0?"grows":"shrinks"} ${Math.abs(val.g)}% a year for ${val.y} years, valued at the entry multiple`},
+        {label:"Change in multiple",start:g1,end:x1,kind:r.multPart>=0?"premium":"neg",tip:`Exit at ${nf(val.x,1)}x against ${nf(r.entryMult,1)}x at entry, on exit-year ${lcl(b.label)}`},
+        {label:"Stake value at exit",start:0,end:r.exitValue,kind:"total",tip:`${nf(r.moic,2)}x the cheque`}]}); }
+    // sensitivity: IRR across exit multiple (rows) and growth (columns) around the current inputs
+    const gs=[...new Set([-10,-5,0,5,10].map(d=>dlim(val.g+d,-20,50)))], xs=[...new Set([1.4,1.2,1,0.8,0.6].map(f=>+dlim(val.x*f,S.mLo,S.mHi).toFixed(1)))];
+    const tb=$("#dlSens");
+    if(r.moic==null){ $("#dlSh").textContent="IRR sensitivity"; $("#dlSs").textContent=""; tb.innerHTML=`<tbody><tr><td class="na-c">Not meaningful without a positive ${esc(lcl(b.label))}.</td></tr></tbody>`; $("#dlSL").innerHTML=""; }
+    else { let n=0, tot=0;
+      const cell=(g,x)=>{ const q=dealCalc(c,S,val,{g,x}), v=q.irr; tot++; if(v!=null&&v>=val.t) n++; const f=v==null?{fill:"var(--n-100)",dark:false}:C.divFill(dlim((v-val.t)/15,-1,1));
+        const cur=g===val.g&&Math.abs(x-val.x)<0.05; return `<td class="${f.dark?"dk":""}${cur?" cur":""}" style="background:${f.fill}" data-g="${g}" data-x="${x}" data-tip="${esc(`${b.label} ${g>=0?"+":MINUS}${Math.abs(g)}% a year, exit ${nf(x,1)}x: ${q.moic!=null?nf(q.moic,2)+"x money, ":""}${v==null?"IRR n.m.":dsgn(v)+"% IRR"}. Click to use.`)}">${v==null?"–":dsgn(v)+"%"}</td>`; };
+      tb.innerHTML=`<thead><tr><th class="rh">Exit ${esc(b.mult)} ↓ · growth →</th>${gs.map(g=>`<th>${g>0?"+":g<0?MINUS:""}${Math.abs(g)}%</th>`).join("")}</tr></thead><tbody>${xs.map(x=>`<tr><th class="rh">${nf(x,1)}x</th>${gs.map(g=>cell(g,x)).join("")}</tr>`).join("")}</tbody>`;
+      $("#dlSh").textContent=`${n} of ${tot} scenarios clear a ${val.t}% IRR`;
+      $("#dlSs").textContent=`IRR % over ${val.y} years · rows: exit ${b.mult} · columns: ${lcl(b.label)} growth a year · outlined = your inputs · click a cell to use it`;
+      $("#dlSL").innerHTML=C.scaleLegend("div",`${val.t-15}% or less`,`${val.t+15}% or more`);
+      tb.querySelectorAll("td[data-g]").forEach(td=>td.onclick=()=>{ S.val.g=+td.dataset.g; S.val.x=+td.dataset.x; dl={...dl,g:S.val.g,x:S.val.x}; save(); buildIn(); upd(); }); }
+    $("#dlNote").textContent=dealNote(S);
+  };
+  $("#dlCo").onchange=e=>go("deal",e.target.value,{});
+  $("#dlReset").onclick=()=>{ dl={}; S=dealSetup(c,dl); save(); buildIn(); upd(); };
+  buildIn(); upd();
+};
 PAGES.company = (main, st, id)=>{
   const c=byId.get(id);
   if(!c){ main.innerHTML=`<div class="empty">No company with id “${esc(id)}”. <a href="${href("screener","",st)}">Back to the screener</a></div>`; return; }
@@ -741,62 +853,11 @@ PAGES.company = (main, st, id)=>{
         {label:"Total cost to control",start:0,end:base*(1+p/100),kind:"total",tip:"Promoter block + open offer + premium"}]}); } else el.querySelector("#wf").innerHTML=`<p class="caption">No promoter holding reported, so control would need acquisitions in the market or a full open offer.</p>`; };
     el.querySelector("#prem").oninput=upd; upd();
   }
-  // Deal-entry calculator: what a stake costs at a chosen entry price and what it returns on a simple exit.
-  // Every input lives in the URL (dl=); the maths is Kit.deal in kit/model.js.
-  if(cfg.deal && (cfg.deal.kind!=="listed" || c.m[cfg.deal.eq]>0)){
-    const D=cfg.deal, listed=D.kind==="listed", lim=(v,a,b)=>Math.max(a,Math.min(b,v)), sgn=v=>(v<0?MINUS:"")+nf(v,1);
-    const bases=listed?[{k:D.earn,label:D.earnLabel,mult:D.mult}]:D.bases;
-    const ctrlPct=listed&&c.m.pr!=null?Math.min(100,c.m.pr+D.openOffer):null;
-    let dl={...(st.dl||{})}, bi=dl.b!=null?lim(dl.b|0,0,bases.length-1):Math.max(0,bases.findIndex(b=>c.m[b.k]>0));
-    const el=card("deal","Deal entry and returns",listed
-      ?`₹ cr · entry at market cap plus a premium · multiples on ${esc(D.earnLabel)} · illustrative returns on your assumptions, as of ${esc(M.asof||"")}`
-      :`₹ cr · no market price for unlisted companies, so entry value = your multiple × ${esc(D.year)} figure · illustrative returns on your assumptions`,`<div class="calc"></div>`);
-    const host=el.querySelector(".calc"), h2=el.querySelector("h2");
-    const save=()=>history.replaceState(null,"",href("company",c.id,withState(route().st,{dl:{...dl}})));
-    const build=()=>{
-      const b=bases[bi], v=c.m[b.k], cur=listed?(v>0?c.m[D.eq]/v:null):b.def;
-      const g0=listed?(c.m[D.growthKey]!=null?lim(Math.round(c.m[D.growthKey]),-10,40):D.growth):D.growth;
-      const mLo=listed?1:b.min, mHi=listed?Math.max(30,Math.ceil((cur||10)*2)):b.max, mStep=listed?0.1:b.step;
-      const val={p:lim(dl.p??0,0,50), s:lim(dl.s??(listed&&ctrlPct!=null?Math.round(ctrlPct):D.stake),1,100), y:lim(dl.y??5,1,10), g:lim(dl.g??g0,-20,50),
-        m:dl.m!=null?lim(dl.m,mLo,mHi):(cur||mLo), x:dl.x!=null?lim(dl.x,mLo,mHi):(cur||mLo)};
-      const sl=(k,label,min,max,step)=>`<div><label for="dl-${k}" class="rlab"><span>${esc(label)}</span><em id="dl-${k}v"></em></label><input id="dl-${k}" data-k="${k}" type="range" min="${min}" max="${max}" step="${step}" value="${val[k]}"></div>`;
-      host.innerHTML=`${bases.length>1?`<div><span class="rlab"><span>Value the company on</span></span><div class="seg" role="group" aria-label="Valuation basis">${bases.map((x,j)=>`<button type="button" data-b="${j}" aria-pressed="${j===bi}">${esc(x.mult)}</button>`).join("")}</div></div>`:""}
-        <div class="sl">${listed?sl("p","Premium over the current price",0,50,1):sl("m",`Entry ${b.mult}`,mLo,mHi,mStep)}${sl("s","Stake bought",1,100,1)}
-          ${sl("g",`${b.label} growth a year`,-20,50,1)}${sl("y","Years held",1,10,1)}${sl("x",`Exit ${b.mult}`,mLo,mHi,mStep)}</div>
-        <div class="out"><div><span class="eyebrow">Cheque</span><b id="dl-o1"></b></div><div><span class="eyebrow">Entry ${esc(b.mult)}</span><b id="dl-o2"></b></div><div><span class="eyebrow" id="dl-o3l"></span><b id="dl-o3"></b></div>
-          <div><span class="eyebrow">Stake value at exit</span><b id="dl-o4"></b></div><div><span class="eyebrow">Money multiple</span><b id="dl-o5"></b></div><div><span class="eyebrow">IRR</span><b id="dl-o6"></b></div></div>
-        <h3>Where the return comes from</h3><div id="dl-wf"></div>
-        <p class="caption">${listed
-          ?`Entry value = market cap × (1 + premium); entry ${esc(D.mult)} is on ${esc(D.earnLabel)}, not LTM earnings. The exit multiple starts at today's ${esc(D.mult)}, so any premium must be earned back through growth. Growth starts at the FY24–FY26 PAT CAGR where it is meaningful. Stake defaults to promoter stake + ${D.openOffer}% open offer. No leverage, dividends, dilution or open-offer pricing rules: an illustration, not a valuation.`
-          :`The sheet has no market price, net debt or cash, so equity value = entry multiple × ${esc(D.year)} ${esc(b.label.toLowerCase())}, ignoring debt and cash. Default multiples, stake and growth are assumptions, not data: set them to your own view. No leverage, dividends or dilution.`}</p>`;
-      const upd=e=>{
-        // a slider snaps to its step, so an untouched multiple keeps its exact default (today's multiple) until moved
-        if(e&&e.target&&e.target.dataset.k) val[e.target.dataset.k]=+e.target.value;
-        const pct=k=>`${val[k]>0&&k==="g"?"+":""}${val[k]<0?MINUS:""}${Math.abs(val[k])}%`;
-        [["p",pct("p")],["s",nf(val.s,0)+"%"],["g",pct("g")],["y",val.y+(val.y===1?" year":" years")],["m",nf(val.m,1)+"x"],["x",nf(val.x,1)+"x"]].forEach(([k,t])=>{ const n=host.querySelector(`#dl-${k}v`); if(n) n.textContent=t; });
-        const equity=listed?c.m[D.eq]*(1+val.p/100):(v>0?v*val.m:0);
-        const r=K.deal({equity, stake:val.s, earn:v, growth:val.g, years:val.y, exitMult:val.x});
-        const o=(id,h)=>{ host.querySelector("#"+id).innerHTML=h; };
-        o("dl-o1",r.cheque>0?"₹"+num(r.cheque,1)+" cr":NA); o("dl-o2",r.entryMult!=null?num(r.entryMult,1)+"x":NA);
-        host.querySelector("#dl-o3l").textContent=listed?"Entry P/B":"Equity value (100%)";
-        o("dl-o3",listed?(c.m[D.book]!=null?num(c.m[D.book]*(1+val.p/100),2)+"x":NA):(equity>0?"₹"+num(equity,1)+" cr":NA));
-        o("dl-o4",r.exitValue!=null?"₹"+num(r.exitValue,1)+" cr":NA); o("dl-o5",r.moic!=null?num(r.moic,2)+"x":NA); o("dl-o6",r.irr!=null?num(r.irr,1)+"%":NA);
-        h2.textContent=r.moic!=null?`${nf(val.s,0)}% for ₹${nf(r.cheque,1)} cr returns ${nf(r.moic,1)}x (${r.irr!=null?sgn(r.irr)+"% IRR":"IRR n.m."}) over ${val.y} year${val.y===1?"":"s"}`
-          :`${b.label} is ${v==null?"not reported":"not positive"}, so a ${b.mult}-based return is not meaningful`;
-        const wf=host.querySelector("#dl-wf");
-        if(r.moic==null){ wf.innerHTML=`<p class="caption">No return to break down: ${esc(D.year||"")} ${esc(b.label.toLowerCase())} is ${v==null?"not reported":"zero or negative"}${bases.length>1?". Try another basis above":""}.</p>`; delete wf.__wf; return; }
-        const a=r.cheque, g1=a+r.growthPart, x1=g1+r.multPart, mx=Math.max(a,g1,x1,r.exitValue)*1.1;
-        C.waterfall(wf,{max:mx,fmt:sgn,steps:[
-          {label:"Cheque at entry",start:0,end:a,kind:"add",tip:`₹${nf(a,1)} cr for ${nf(val.s,0)}%`},
-          {label:`${b.label} growth`,start:a,end:g1,kind:r.growthPart>=0?"offer":"neg",tip:`${b.label} ${val.g>=0?"grows":"shrinks"} ${Math.abs(val.g)}% a year for ${val.y} years, valued at the entry multiple`},
-          {label:"Change in multiple",start:g1,end:x1,kind:r.multPart>=0?"premium":"neg",tip:`Exit at ${nf(val.x,1)}x against ${nf(r.entryMult,1)}x at entry, on exit-year ${b.label.toLowerCase()}`},
-          {label:"Stake value at exit",start:0,end:r.exitValue,kind:"total",tip:`${nf(r.moic,2)}x the cheque`}]});
-      };
-      host.querySelectorAll("input[data-k]").forEach(i=>{ i.oninput=upd; i.onchange=()=>{ dl[i.dataset.k]=+i.value; save(); }; });
-      host.querySelectorAll("[data-b]").forEach(btn=>btn.onclick=()=>{ bi=+btn.dataset.b; dl={...dl,b:bi}; delete dl.m; delete dl.x; save(); build(); });
-      upd();
-    };
-    build();
+  if(dealOk(c)){
+    const S=dealSetup(c, st.dl||{}), r=dealCalc(c,S,S.val);
+    card("deal",esc(dealTitle(S,S.val,r)),`₹ cr · ${S.listed?`market cap${S.val.p?` + ${S.val.p}% premium`:" at today's price"}`:`${nf(S.val.m,1)}x ${esc(S.b.mult)} on ${esc(S.D.year)} ${esc(lcl(S.b.label))}`}, ${esc(S.b.label)} ${S.val.g>=0?"+":MINUS}${Math.abs(S.val.g)}% a year, exit at ${nf(S.val.x,1)}x · illustrative`,
+      `<div class="calc"><div class="out"><div><span class="eyebrow">Cheque for ${nf(S.val.s,0)}%</span><b>${r.cheque>0?"₹"+num(r.cheque,1)+" cr":NA}</b></div><div><span class="eyebrow">Money multiple</span><b>${r.moic!=null?num(r.moic,2)+"x":NA}</b></div><div><span class="eyebrow">IRR</span><b>${r.irr!=null?num(r.irr,1)+"%":NA}</b></div></div>
+      <div><a class="btn primary" href="${href("deal",c.id,{dl:st.dl})}">${icon("deal")}Open in the deal calculator</a></div></div>`);
   }
   if(cfg.hold && c.hold){
     const parts=c.hold.parts.filter(p=>p.value!=null).map((p,j)=>({...p,color:["var(--viz-1)","var(--viz-2)","var(--viz-4)","var(--viz-7)"][j]}));
