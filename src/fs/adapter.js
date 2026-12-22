@@ -195,7 +195,8 @@ function build(src, opts){
       {sec:"Ownership",rows:["pr","inst"]},
       {sec:"Control",rows:["nd","ctrl"]}
     ],
-    company:{ kpis:["mc","pe","pb","roe","roe26","pr","nd"], peers:["pe","pb","roe26"], fin:true, hold:true, control:{openOffer:26}, revMix:true },
+    company:{ kpis:["mc","pe","pb","roe","roe26","pr","nd"], peers:["pe","pb","roe26"], fin:true, hold:true, control:{openOffer:26}, revMix:true,
+      deal:{kind:"listed", eq:"mc", earn:"p26", earnLabel:"FY26 PAT", mult:"P/E", year:"FY26", book:"pb", growthKey:"pg3", growth:10, stake:51, openOffer:26} },
     methodology:[
       {h:"Sources and refresh",p:[
         "Market cap, price, P/E, P/B, revenue, PAT, borrowings and shareholding come from Screener.in (consolidated where available, otherwise standalone), refreshed every weekday at 4 PM IST by a scheduled job in the repo.",
@@ -206,7 +207,8 @@ function build(src, opts){
         "The shortlist is stored in the repo (shortlist.js) so the whole team sees one list. Starring in the screener stages a change you then publish to the repo."]},
       {h:"Derived measures",p:[
         `Growth and CAGR are shown as n.m. (not meaningful) when the prior-year or start value is zero, negative or below ₹${MIN_BASE} cr.`,
-        "LTM implied ROE = P/B ÷ P/E: Screener's P/E uses last-twelve-months (LTM) earnings and P/B the latest book value, so it is not reported ROE. FY26 ROE is taken as reported by Screener (net profit ÷ average equity for the year to Mar 2026). Compare the two to see whether returns have risen or fallen since FY26. Net debt = latest borrowings − workbook cash. Cost to control = market cap × (promoter stake + 26% open offer under SEBI SAST), capped at 100%, at the current price before any premium. The regulatory open-offer price can be higher than the current price."]},
+        "LTM implied ROE = P/B ÷ P/E: Screener's P/E uses last-twelve-months (LTM) earnings and P/B the latest book value, so it is not reported ROE. FY26 ROE is taken as reported by Screener (net profit ÷ average equity for the year to Mar 2026). Compare the two to see whether returns have risen or fallen since FY26. Net debt = latest borrowings − workbook cash. Cost to control = market cap × (promoter stake + 26% open offer under SEBI SAST), capped at 100%, at the current price before any premium. The regulatory open-offer price can be higher than the current price.",
+        "Deal entry and returns (company page) is a scenario tool, not a valuation. Entry value = market cap × (1 + premium); the stake defaults to promoter stake + 26% open offer. Exit value = FY26 PAT grown at your rate for your holding period × your exit P/E × the stake. Money multiple = exit value ÷ cheque; IRR assumes one entry and one exit, with no leverage, dividends or dilution. The bridge splits the gain into PAT growth (at the entry P/E) and the change in P/E. Every input is kept in the link."]},
       {h:"Snapshots and changes",p:["Each refresh is a commit in the repo. The Overview compares the current data with the previous refresh commit: price moves beyond ±5%, flag changes, shareholding changes, mandate entries and exits, and failed refreshes."]}
     ],
     changeRules:{pct:[{k:"price",th:5,label:"Price"}], abs:[{k:"pr",th:0.01,label:"Promoter stake",unit:" pp"}], flags:["mandate","review","checkpat","nopromoter","diligence"]},

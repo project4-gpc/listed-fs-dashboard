@@ -352,7 +352,7 @@ function waterfall(host, o){
   const max=o.max||Math.max(1,...o.steps.map(s=>s.end));
   if(!host.__wf||host.__wf.n!==o.steps.length){ host.innerHTML=`<div class="wf">${o.steps.map((s,i)=>`<div class="wf-row ${s.kind}"><span class="wf-l">${esc(s.label)}</span><span class="wf-track"><i class="wf-bar"></i></span><b class="wf-v num"></b></div>`).join("")}</div>`; host.__wf={n:o.steps.length}; }
   host.querySelectorAll(".wf-row").forEach((row,i)=>{ const s=o.steps[i]; const bar=row.querySelector(".wf-bar");
-    bar.style.left=(s.start/max*100)+"%"; bar.style.width=(Math.max(0,s.end-s.start)/max*100)+"%"; row.querySelector(".wf-v").textContent=o.fmt(s.end-s.start); row.setAttribute("data-tip",s.tip||""); row.querySelector(".wf-l").textContent=s.label; });
+    row.className="wf-row "+(s.kind||""); bar.style.left=(Math.max(0,Math.min(s.start,s.end))/max*100)+"%"; bar.style.width=(Math.abs(s.end-s.start)/max*100)+"%"; row.querySelector(".wf-v").textContent=o.fmt(s.end-s.start); row.setAttribute("data-tip",s.tip||""); row.querySelector(".wf-l").textContent=s.label; });
 }
 
 // ======================================================================================
