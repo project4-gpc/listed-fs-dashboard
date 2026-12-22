@@ -164,7 +164,12 @@ function build(src, opts){
       {sec:"Size",rows:["r"]},
       {sec:"Profitability",rows:["e","em","p","pm","conv"]}
     ],
-    company:{ kpis:["r","e","em","p","pm","conv"], peers:["r","em","pm"], fin:false, pnl:true, hold:false, control:null, revMix:false },
+    company:{ kpis:["r","e","em","p","pm","conv"], peers:["r","em","pm"], fin:false, pnl:true, hold:false, control:null, revMix:false,
+      // deal calculator defaults are starting assumptions for the user to change, not data
+      deal:{kind:"unlisted", year:"FY25", stake:51, growth:15, bases:[
+        {k:"e", label:"EBITDA", mult:"EV/EBITDA", def:10, min:2, max:30, step:0.5},
+        {k:"r", label:"Revenue", mult:"EV/Revenue", def:1.5, min:0.2, max:6, step:0.1},
+        {k:"p", label:"Net profit", mult:"P/E", def:15, min:3, max:50, step:0.5}]} },
     methodology:[
       {h:"Source and refresh",p:[
         gsheet ? `Every figure comes from the “${tab}” tab of the team's shared Google Sheet; no other tab is read. Every 15 minutes (7:30 AM–11:30 PM IST) a cloud job reads that tab; when the data changed it regenerates ems/data.js, runs the checks and republishes the dashboard, and once a day it records that the sheet was checked. A tab with missing columns, no rows or most rows gone is never published.`
@@ -172,7 +177,7 @@ function build(src, opts){
         "Revenue, EBITDA and net profit are FY25, ₹ crore, exactly as entered. Segment and “Whether evaluated?” are taken as entered.",
         "The “Notes” column and any comments on a company's cells are flagged with a Note pill and listed, word for word, under “Things to know” on the company page, with “Sourced From”. Each “Sourced From” value (for example PWC) is also a tag on the company and a screener condition and quick screen. Figures quoted in notes or comments (for example FY26) are shown as text only and never enter a metric.",
         "The Industry fit page shows the “Consol Industry Strategic Fit” sheet as entered, one row per industry, matched to the Segment column by name; company counts are worked out from the outreach list. Each company carries its industry's columns under “Things to know”; a rating column (a few short values such as High / Medium / Low) is also a tag, a screener condition and a quick screen."]},
-      {h:"Derived measures",p:["EBITDA margin = EBITDA ÷ revenue. Net margin = net profit ÷ revenue. Conversion = net profit ÷ EBITDA, only where EBITDA is positive.","Segment medians are medians across companies in the segment, so one small outlier does not swing them."]},
+      {h:"Derived measures",p:["EBITDA margin = EBITDA ÷ revenue. Net margin = net profit ÷ revenue. Conversion = net profit ÷ EBITDA, only where EBITDA is positive.","Segment medians are medians across companies in the segment, so one small outlier does not swing them.","Deal entry and returns (company page) is a scenario tool, not a valuation. The sheet has no market price, net debt or cash, so equity value = your entry multiple × the FY25 figure (EBITDA, revenue or net profit) and debt and cash are ignored. Default multiples (10x EBITDA, 1.5x revenue, 15x earnings), a 51% stake and 15% growth are starting assumptions, not data. Money multiple = exit value ÷ cheque; IRR assumes one entry and one exit, with no leverage, dividends or dilution. Every input is kept in the link."]},
       {h:"Snapshots and changes",p:["Each sync is a commit in the repo. The Overview compares the current sheet with the previous sync: companies added or removed, figures changed, evaluation status and segment changes."]}
     ],
     changeRules:{any:[{k:"r",label:"Revenue"},{k:"e",label:"EBITDA"},{k:"p",label:"Net profit"}], text:[{k:"seg",label:"Segment"},{k:"desc",label:"Description"},{k:"note",label:"Notes"}], flags:["evaluated","loss","ebitdaneg"]},

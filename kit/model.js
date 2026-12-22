@@ -101,5 +101,16 @@ function histogram(vals, lo, hi, bins){
   vals.forEach(v=>{ if(v==null||!isFinite(v)) return; let i=Math.floor((v-lo)/(hi-lo)*bins); i=Math.max(0,Math.min(bins-1,i)); out[i].n++; });
   return out;
 }
-window.Kit = { median, slug, uniqueSlugs, growth, cagr, pctRank, parseAsof, diff, enrich, statsOf, quantile:q, histogram };
+/** Deal-entry scenario: one entry, one exit, no leverage, dividends or dilution; the stake is held to exit.
+    o = {equity: 100% equity value at entry (₹ cr), stake: % bought, earn: base-year figure the multiple is on,
+         growth: % a year, years, exitMult}. Returns the cheque, entry multiple, exit value, MOIC, IRR and the
+    value-creation bridge: growth in the figure at the entry multiple, plus the change in multiple on the exit-year figure. */
+function deal(o){
+  const s=o.stake/100, cheque=o.equity*s;
+  if(!(o.earn>0&&o.equity>0&&o.years>0&&o.stake>0)) return {cheque, entryMult:null, earnYield:null, exitEarn:null, exitValue:null, moic:null, irr:null, growthPart:null, multPart:null};
+  const entryMult=o.equity/o.earn, exitEarn=o.earn*Math.pow(1+o.growth/100,o.years), exitValue=exitEarn*o.exitMult*s, moic=exitValue/cheque;
+  return {cheque, entryMult, earnYield:100/entryMult, exitEarn, exitValue, moic, irr:moic>0?(Math.pow(moic,1/o.years)-1)*100:null,
+    growthPart:s*(exitEarn-o.earn)*entryMult, multPart:s*exitEarn*(o.exitMult-entryMult)};
+}
+window.Kit = { deal, median, slug, uniqueSlugs, growth, cagr, pctRank, parseAsof, diff, enrich, statsOf, quantile:q, histogram };
 })();
